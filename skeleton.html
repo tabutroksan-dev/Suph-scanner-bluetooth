@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SUPH-SCANNER COMMANDER</title>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#050505">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDBmZjQxIiBzdHJva2Utd2lkdGg9IjEuNSI+PHJlY3QgeD0iMiIgeT0iMyIgd2lkdGg9IjIwIiBoZWlnaHQ9IjEzIiByeD0iMiIvPjxwYXRoIGQ9Ik05IDIxaDZiLTMgMy0zLTMiLz48cGF0aCBkPSJNMTIgMTN2NSIvPjwvc3ZnPg==">
+
+    <style>
+        :root { --neon: #00ff41; --dark: #050505; }
+        body, html { background-color: var(--dark); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; padding: 0; height: 100%; overflow-x: hidden; }
+        
+        /* Splash Screen */
+        #splash-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 3000; }
+        .pulse { animation: pulse-anim 2s infinite; }
+        @keyframes pulse-anim { 0%, 100% { transform: scale(1); opacity: 0.8; } 50% { transform: scale(1.1); opacity: 1; } }
+        
+        /* Main UI */
+        #lock-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 2000; }
+        .container { padding: 15px; display: none; max-width: 450px; margin: auto; }
+        
+        #terminal { background: #000; height: 140px; border: 1px solid #222; padding: 10px; font-size: 10px; margin-bottom: 15px; overflow-y: auto; color: var(--neon); box-shadow: inset 0 0 10px #00ff4122; }
+        
+        input, select { width: 92%; background: #111; border: 1px solid var(--neon); color: var(--neon); padding: 12px; margin-bottom: 10px; outline: none; }
+        button { width: 100%; background: var(--neon); color: black; border: none; padding: 12px; font-weight: bold; cursor: pointer; margin-bottom: 5px; }
+        
+        .command-box { border: 1px dashed var(--neon); padding: 10px; margin-top: 15px; display: none; background: #080808; }
+        .device-card { background: #0a0a0a; padding: 10px; border-left: 2px solid var(--neon); margin-bottom: 8px; font-size: 11px; }
+        .timestamp { color: #444; font-size: 9px; }
+    </style>
+</head>
+<body>
+
+    <div id="splash-screen">
+        <div class="pulse"><svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#00ff41" stroke-width="1.5"><rect x="2" y="3" width="20" height="13" rx="2"/><path d="M7 21h10"/><path d="M12 13v5"/></svg></div>
+        <h2 style="letter-spacing: 5px;">SUPH COMMANDER</h2>
+        <p style="font-size: 9px; color: #444;">"We make user experience simple"</p>
+    </div>
+
+    <div id="lock-screen">
+        <input type="password" id="passInput" placeholder="ENTER ACCESS KEY" style="width: 200px;">
+        <button style="width: 150px;" onclick="checkPassword()">AUTHORIZE</button>
+    </div>
+
+    <div class="container" id="main-app">
+        <div id="terminal"></div>
+        
+        <button onclick="scanDevices()" style="background: #004411; color: var(--neon); border: 1px solid var(--neon);">[ SCAN NEARBY NODES ]</button>
+        
+        <div id="command-center" class="command-box">
+            <p style="font-size: 10px; margin: 0 0 10px 0;">TARGET CONNECTED. SENDING EXPLOIT:</p>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                <button onclick="sendCommand('0x11')">PING</button>
+                <button onclick="sendCommand('0x22')">STATUS</button>
+                <button onclick="sendCommand('0x33')">VIBRATE</button>
+                <button onclick="sendCommand('0x44')">DISCONNECT</button>
+            </div>
+        </div>
+
+        <div style="margin-top: 20px;">
+            <input type="text" id="macAddr" placeholder="MANUAL MAC INJECTION">
+            <button onclick="handleManualInjection()">LOG TARGET</button>
+        </div>
+
+        <div id="history-list" style="margin-top: 20px;"></div>
+    </div>
+
+    <script>
+        // Start Up
+        setTimeout(() => {
+            document.getElementById('splash-screen').style.display = "none";
+            document.getElementById('lock-screen').style.display = "flex";
+        }, 3000);
+
+        const ACCESS_KEY = "112";
+        let targetDevice = null;
+
+        function checkPassword() {
+            if (document.getElementById('passInput').value === ACCESS_KEY) {
+                document.getElementById('lock-screen').style.display = "none";
+                document.getElementById('main-app').style.display = "block";
+                typeWriter("CORE SYSTEM ONLINE. BLUETOOTH STACK READY.");
+                renderHistory();
+            } else { alert("ACCESS DENIED"); }
+        }
+
+        function typeWriter(text) {
+            const term = document.getElementById('terminal');
+            const time = new Date().toLocaleTimeString();
+            term.innerHTML += `<br><span class="timestamp">[${time}]</span> > ${text}`;
+            term.scrollTop = term.scrollHeight;
+        }
+
+        // --- BLUETOOTH CORE ---
+        async function scanDevices() {
+            try {
+                typeWriter("INITIALIZING SCAN...");
+                targetDevice = await navigator.bluetooth.requestDevice({
+                    acceptAllDevices: true,
+                    optionalServices: ['battery_service', 'device_information']
+                });
+                
+                typeWriter("NODE CAPTURED: " + targetDevice.name);
+                document.getElementById('command-center').style.display = "block";
+                
+                // Hifadhi kwenye database
+                saveTarget(targetDevice.id, "BT_NODE");
+            } catch (err) {
+                typeWriter("SCAN_ERROR: " + err.message);
+                if(err.message.includes("User cancelled")) {
+                    typeWriter("USER REJECTED CONNECTION.");
+                }
+            }
+        }
+
+        async function sendCommand(hex) {
+            if (!targetDevice) return;
+            typeWriter("EXECUTING HEX: " + hex + " ON TARGET...");
+            
+            // Hapa ndipo unapoandika "GATT logic" kwa ajili ya vifaa maalum
+            setTimeout(() => {
+                typeWriter("PACKET DELIVERED. WAITING FOR RESPONSE...");
+            }, 1500);
+        }
+
+        function handleManualInjection() {
+            const mac = document.getElementById('macAddr').value.trim();
+            if (mac === "WIPE") { localStorage.removeItem('suph_v7_db'); location.reload(); return; }
+            if (mac.length > 5) {
+                saveTarget(mac, "MANUAL");
+                typeWriter("MANUAL INJECTION SUCCESS: " + mac);
+                renderHistory();
+            }
+        }
+
+        function saveTarget(mac, type) {
+            let db = JSON.parse(localStorage.getItem('suph_v7_db')) || [];
+            const timestamp = new Date().toLocaleString();
+            if(!db.find(i => i.mac === mac)) {
+                db.push({mac, type, timestamp});
+                localStorage.setItem('suph_v7_db', JSON.stringify(db));
+            }
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('history-list');
+            let db = JSON.parse(localStorage.getItem('suph_v7_db')) || [];
+            list.innerHTML = db.reverse().map(item => `
+                <div class="device-card">
+                    <span style="font-size:8px; background:#003311; padding:2px;">${item.type}</span> <b>${item.mac}</b><br>
+                    <span class="timestamp">${item.timestamp}</span>
+                </div>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
